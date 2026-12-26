@@ -25,9 +25,10 @@ from sqlalchemy import (
     Uuid,
     func,
     text,
+    and_,
 )
 from sqlalchemy.dialects.postgresql import INET, JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, foreign
 
 from .base import Base, UUIDPrimaryKey, TimestampMixin
 
@@ -132,9 +133,21 @@ class Client(Base, UUIDPrimaryKey, TimestampMixin):
     birthday_token: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
-    examinations: Mapped[list["Examination"]] = relationship(back_populates="client")
-    appointments: Mapped[list["Appointment"]] = relationship(back_populates="client")
-
+    examinations: Mapped[list["Examination"]] = relationship(
+        back_populates="client",
+        primaryjoin=lambda: and_(
+            Client.id == foreign(Examination.client_id),
+            Client.clinic_id == Examination.clinic_id,
+        ),
+    )
+    
+    appointments: Mapped[list["Appointment"]] = relationship(
+        back_populates="client",
+        primaryjoin=lambda: and_(
+            Client.id == foreign(Appointment.client_id),
+            Client.clinic_id == Appointment.clinic_id,
+        ),
+    )
     __table_args__ = (
         ForeignKeyConstraint(
             ["clinic_id", "created_by"],
@@ -214,9 +227,20 @@ class Appointment(Base, UUIDPrimaryKey, TimestampMixin):
     notes_enc: Mapped[Optional[bytes]] = mapped_column(LargeBinary)
     created_by: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
 
-    client: Mapped["Client"] = relationship(back_populates="appointments")
-    specialist: Mapped["SpecialistProfile"] = relationship()
-
+    client: Mapped["Client"] = relationship(
+        back_populates="appointments",
+        primaryjoin=lambda: and_(
+            foreign(Appointment.client_id) == Client.id,
+            Appointment.clinic_id == Client.clinic_id,
+        ),
+    )
+    
+    specialist: Mapped["SpecialistProfile"] = relationship(
+        primaryjoin=lambda: and_(
+            foreign(Appointment.specialist_id) == SpecialistProfile.id,
+            Appointment.clinic_id == SpecialistProfile.clinic_id,
+        ),
+    )
     __table_args__ = (
         ForeignKeyConstraint(
             ["clinic_id", "client_id"],
