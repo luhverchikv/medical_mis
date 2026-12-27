@@ -112,6 +112,7 @@ def run_migrations_online() -> None:
         with connectable.connect() as connection:
             # Проверка выполняется до context.run_migrations().
             verify_migration_role(connection)
+            connection.commit()
 
             context.configure(
                 connection=connection,
