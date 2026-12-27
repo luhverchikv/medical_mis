@@ -1,29 +1,130 @@
+
 from logging.config import fileConfig
+
 from alembic import context
-from sqlalchemy import engine_from_config, pool
-from app.config import settings
+from sqlalchemy import engine_from_config, pool, text
+
+from app.config import get_migration_settings
 from app.models.base import Base
-from app.models import entities  # noqa: F401 - register all models
+from app.models import entities  # noqa: F401 — регистрация ORM-моделей
+
 
 config = context.config
+
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
-config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
-target_metadata = Base.metadata
 
 
-def run_migrations_offline():
-    context.configure(url=settings.database_url, target_metadata=target_metadata, literal_binds=True, dialect_opts={"paramstyle": "named"}, compare_type=True)
-    with context.begin_transaction():
-        context.run_migrations()
+def get_migration_url() -> str:
+    """
+    Получает исключительно MIGRATION_DATABASE_URL.
+
+    Запрещено использовать DATABASE_URL как запасной вариант.
+    """
+    settings = get_migration_settings()
+    return settings.migration_database_url
 
 
-def run_migrations_online():
-    connectable = engine_from_config(config.get_section(config.config_ini_section), prefix="sqlalchemy.", poolclass=pool.NullPool)
-    with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True, compare_server_default=True)
-        with context.begin_transaction():
-            context.run_migrations()
+def verify_migration_role(connection) -> None:
+    """
+    Проверяет фактическую роль PostgreSQL до запуска миграций.
+
+    Требования:
+    - current_user должен быть medical_owner;
+    - роль не должна быть superuser;
+    - роль не должна иметь BYPASSRLS;
+    - роль должна владеть подключённой базой данных.
+    """
+    result = connection.execute(
+        text(
+            """
+            SELECT
+                current_user AS role_name,
+                r.rolsuper AS is_superuser,
+                r.rolbypassrls AS bypass_rls,
+                (d.datdba = r.oid) AS owns_database
+            FROM pg_roles AS r
+            JOIN pg_database AS d
+                ON d.datname = current_database()
+            WHERE r.rolname = current_user
+            """
+        )
+    ).mappings().one_or_none()
+
+    if result is None:
+        raise RuntimeError(
+            "Не удалось определить роль или текущую базу PostgreSQL."
+        )
+
+    if result["role_name"] != "medical_owner":
+        raise RuntimeError(
+            "Миграции разрешены только под ролью medical_owner. "
+            f"Текущая роль: {result['role_name']!r}."
+        )
+
+    if result["is_superuser"]:
+        raise RuntimeError(
+            "Запуск миграций под superuser запрещён."
+        )
+
+    if result["bypass_rls"]:
+        raise RuntimeError(
+            "Роль миграций не должна иметь атрибут BYPASSRLS."
+        )
+
+    if not result["owns_database"]:
+        raise RuntimeError(
+            "Роль medical_owner должна владеть базой данных, "
+            "в которой выполняются миграции."
+        )
+
+
+def run_migrations_offline() -> None:
+    """
+    Offline-режим намеренно запрещён.
+
+    Без подключения к PostgreSQL невозможно проверить фактическую
+    роль, поэтому SQL-генерация через этот env.py не выполняется.
+    """
+    raise RuntimeError(
+        "Offline-режим Alembic отключён: невозможно проверить "
+        "фактическую роль PostgreSQL. Используйте online-режим "
+        "с MIGRATION_DATABASE_URL."
+    )
+
+
+def run_migrations_online() -> None:
+    migration_url = get_migration_url()
+
+    # Не используем URL из alembic.ini как fallback.
+    config.set_main_option(
+        "sqlalchemy.url",
+        migration_url.replace("%", "%%"),
+    )
+
+    connectable = engine_from_config(
+        config.get_section(config.config_ini_section),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+
+    try:
+        with connectable.connect() as connection:
+            # Проверка выполняется до context.run_migrations().
+            verify_migration_role(connection)
+
+            context.configure(
+                connection=connection,
+                target_metadata=Base.metadata,
+                compare_type=True,
+                compare_server_default=True,
+            )
+
+            with context.begin_transaction():
+                context.run_migrations()
+    finally:
+        connectable.dispose()
+
 
 if context.is_offline_mode():
     run_migrations_offline()
