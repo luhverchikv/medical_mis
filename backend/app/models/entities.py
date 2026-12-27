@@ -303,9 +303,33 @@ class Examination(Base, UUIDPrimaryKey, TimestampMixin):
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="draft")
     signed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
-    client: Mapped["Client"] = relationship(back_populates="examinations")
-    specialist: Mapped["SpecialistProfile"] = relationship()
-    appointment: Mapped[Optional["Appointment"]] = relationship(viewonly=True)
+    
+    client: Mapped["Client"] = relationship(
+        back_populates="examinations",
+        primaryjoin=lambda: and_(
+            foreign(Examination.client_id) == Client.id,
+            Examination.clinic_id == Client.clinic_id,
+        ),
+    )
+
+    specialist: Mapped["SpecialistProfile"] = relationship(
+        primaryjoin=lambda: and_(
+            foreign(Examination.specialist_id) == SpecialistProfile.id,
+            Examination.clinic_id == SpecialistProfile.clinic_id,
+        ),
+    )
+
+    appointment: Mapped[Optional["Appointment"]] = relationship(
+        viewonly=True,
+        primaryjoin=lambda: and_(
+            Examination.clinic_id == Appointment.clinic_id,
+            Examination.appointment_id == Appointment.id,
+            Examination.client_id == Appointment.client_id,
+            Examination.specialist_id == Appointment.specialist_id,
+        ),
+    )
+
+    
     versions: Mapped[list["ExaminationVersion"]] = relationship(
         back_populates="examination",
         order_by="ExaminationVersion.version",
