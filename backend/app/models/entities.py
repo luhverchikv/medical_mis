@@ -1,4 +1,3 @@
-
 """SQLAlchemy entities for the multi-tenant Medical MIS MVP.
 
 Database-level protections such as RLS, immutable signed examinations,
