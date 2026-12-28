@@ -1,4 +1,3 @@
-
 from logging.config import fileConfig
 
 from alembic import context
@@ -10,6 +9,8 @@ from app.models import entities  # noqa: F401 — регистрация ORM-м�
 
 
 config = context.config
+EXPECTED_DATABASE = "medical_mis_test"
+EXPECTED_USER = "medical_owner"
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -39,6 +40,7 @@ def verify_migration_role(connection) -> None:
         text(
             """
             SELECT
+                current_database() AS database_name,
                 current_user AS role_name,
                 r.rolsuper AS is_superuser,
                 r.rolbypassrls AS bypass_rls,
@@ -56,12 +58,18 @@ def verify_migration_role(connection) -> None:
             "Не удалось определить роль или текущую базу PostgreSQL."
         )
 
-    if result["role_name"] != "medical_owner":
+    if result["database_name"] != EXPECTED_DATABASE:
         raise RuntimeError(
-            "Миграции разрешены только под ролью medical_owner. "
+            "Миграции разрешены только в medical_mis_test. "
+            f"Текущая база: {result['database_name']!r}."
+        )
+    
+    if result["role_name"] != EXPECTED_USER:
+        raise RuntimeError(
+            f"Миграции разрешены только под ролью {EXPECTED_USER}. "
             f"Текущая роль: {result['role_name']!r}."
         )
-
+        
     if result["is_superuser"]:
         raise RuntimeError(
             "Запуск миграций под superuser запрещён."
