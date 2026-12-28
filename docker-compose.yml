@@ -35,7 +35,7 @@ services:
       - .env
     environment:
       # Alembic connects as the schema owner. Do not use this URL for the future API.
-      DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set MIGRATION_DATABASE_URL in .env}
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set MIGRATION_DATABASE_URL in .env}
     depends_on:
       db:
         condition: service_healthy
