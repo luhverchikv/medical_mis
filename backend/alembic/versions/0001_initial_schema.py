@@ -16,12 +16,11 @@ depends_on = None
 def upgrade() -> None:
     # Initial bootstrap migration. For subsequent changes, use Alembic autogenerate
     # and review the resulting explicit operations before applying them.
-    Base.metadata.create_all(bind=op.get_bind())
-
-    # Prevent overlapping active appointments for the same specialist.
+    # Расширение необходимо до создания таблиц и exclusion constraints.
     op.execute("CREATE EXTENSION IF NOT EXISTS btree_gist")
-    op.execute("ALTER TABLE appointments ADD CONSTRAINT ex_appointments_no_overlap EXCLUDE USING gist (clinic_id WITH =, specialist_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&) WHERE (status = 'scheduled')")
-
+    
+    # Создаём таблицы, индексы и ограничения из ORM metadata.
+    Base.metadata.create_all(bind=op.get_bind())
     # Tenant isolation: application DB role must not own these tables and must not
     # have BYPASSRLS. Backend sets app.current_clinic_id transaction-locally only
     # after verifying an active membership.
