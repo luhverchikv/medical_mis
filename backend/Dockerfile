@@ -17,6 +17,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini ./alembic.ini
+COPY check_schema.py ./check_schema.py
 
 # This image is currently used for Alembic migrations.
 # The API process will be added when the FastAPI application is implemented.
