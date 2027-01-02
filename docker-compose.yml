@@ -43,6 +43,33 @@ services:
       - medical_net
     command: ["alembic", "upgrade", "head"]
 
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: medical_mis_backend:local
+    container_name: medical_mis_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # API доступен только локально на сервере; позже к нему подключим Nginx.
+      - "127.0.0.1:8000:8000"
+    networks:
+      - medical_net
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --workers
+      - "1"
+
 volumes:
   medical_pgdata:
     name: medical_mis_pgdata
