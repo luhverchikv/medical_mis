@@ -126,7 +126,9 @@ def run_migrations_online() -> None:
     try:
         with connectable.connect() as connection:
             verify_migration_role(connection)
-
+            # Завершаем транзакцию автоматического SELECT
+            # перед началом транзакции Alembic.
+            connection.rollback()
             context.configure(
                 connection=connection,
                 target_metadata=target_metadata,
